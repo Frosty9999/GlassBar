@@ -36,6 +36,8 @@ namespace GlassBar
         private double _reservedHeight;
         private bool _closing;
         private bool _glassQueued;
+        private bool _placing;              // true while Position() moves the window; other moves are refused
+        private DispatcherTimer _settleTimer;
 
         private bool _autoHide;
         private double _hideAmount;   // 0 = fully shown, 1 = fully hidden
@@ -79,6 +81,7 @@ namespace GlassBar
 
             S.PropertyChanged += Settings_PropertyChanged;
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
+            SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
             Shell.FullScreenHelper.FullScreenApps.CollectionChanged += FullScreenApps_CollectionChanged;
         }
 
@@ -190,6 +193,7 @@ namespace GlassBar
 
             // Keep the bar out of Alt+Tab, Task View and Aero Peek.
             WindowHelper.HideWindowFromTasks(Hwnd);
+            HwndSource.FromHwnd(Hwnd)?.AddHook(WndProc);
 
             SyncReservation();
             Position();
@@ -208,6 +212,7 @@ namespace GlassBar
             OnBarClosing();
 
             _autoHideTimer.Stop();
+            _settleTimer?.Stop();
             if (_animating)
             {
                 CompositionTarget.Rendering -= Animation_Frame;
@@ -216,6 +221,7 @@ namespace GlassBar
 
             S.PropertyChanged -= Settings_PropertyChanged;
             SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
+            SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged;
             Shell.FullScreenHelper.FullScreenApps.CollectionChanged -= FullScreenApps_CollectionChanged;
 
             _reserve?.CloseBar();
@@ -249,9 +255,80 @@ namespace GlassBar
                 _reserve?.CloseBar();
                 _reserve = null;
                 SyncReservation();
-                Position();
-                QueueGlassUpdate();
+                PositionNowAndSoon();
             }));
+        }
+
+        private void SystemEvents_PowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Resume)
+            {
+                Dispatcher.BeginInvoke(new Action(PositionNowAndSoon));
+            }
+        }
+
+        /// <summary>
+        /// Places the bar now, and again a moment later: after a resolution change, a monitor waking up or the PC
+        /// resuming, Windows can report the screen's size before it has settled, so the first try may use old numbers.
+        /// </summary>
+        private void PositionNowAndSoon()
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            Position();
+            QueueGlassUpdate();
+
+            if (_settleTimer == null)
+            {
+                _settleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+                _settleTimer.Tick += (s, e) =>
+                {
+                    _settleTimer.Stop();
+                    Position();
+                    QueueGlassUpdate();
+                };
+            }
+
+            _settleTimer.Stop();
+            _settleTimer.Start();
+        }
+
+        private const int WM_WINDOWPOSCHANGING = 0x0046;
+        private const int WM_DISPLAYCHANGE = 0x007E;
+        private const int SWP_NOMOVE = 0x0002;
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct WINDOWPOS
+        {
+            public IntPtr hwnd, hwndInsertAfter;
+            public int x, y, cx, cy;
+            public int flags;
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_WINDOWPOSCHANGING && !_placing && !_closing && lParam != IntPtr.Zero)
+            {
+                // Only Position() decides where a bar goes. Windows moves windows around by itself (restoring
+                // layouts when a monitor wakes up or reconnects, after a game changes the resolution, DPI
+                // changes), which used to leave the dock partly off the bottom of the screen.
+                WINDOWPOS pos = System.Runtime.InteropServices.Marshal.PtrToStructure<WINDOWPOS>(lParam);
+                if ((pos.flags & SWP_NOMOVE) == 0)
+                {
+                    pos.flags |= SWP_NOMOVE;
+                    System.Runtime.InteropServices.Marshal.StructureToPtr(pos, lParam, false);
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Position));
+                }
+            }
+            else if (msg == WM_DISPLAYCHANGE)
+            {
+                Dispatcher.BeginInvoke(new Action(PositionNowAndSoon));
+            }
+
+            return IntPtr.Zero;
         }
 
         #endregion
@@ -295,26 +372,35 @@ namespace GlassBar
             Rect screen = ScreenDip();
             double margin = Math.Max(0, EdgeMargin);
 
-            if (StretchAcross)
+            bool wasPlacing = _placing;
+            _placing = true;
+            try
             {
-                double width = Math.Max(100, screen.Width - 2 * margin);
-                if (Math.Abs(Width - width) > 0.5)
+                if (StretchAcross)
                 {
-                    Width = width;
+                    double width = Math.Max(100, screen.Width - 2 * margin);
+                    if (Math.Abs(Width - width) > 0.5)
+                    {
+                        Width = width;
+                    }
+
+                    Left = screen.Left + margin;
+                }
+                else
+                {
+                    Left = Math.Round(screen.Left + (screen.Width - ActualWidth) / 2);
                 }
 
-                Left = screen.Left + margin;
+                // While hiding, slide the panel past the screen edge.
+                double travel = (margin + ActualHeight) * _hideAmount;
+                Top = _edge == AppBarEdge.Bottom
+                    ? screen.Bottom - margin - ActualHeight + travel
+                    : screen.Top + margin - travel;
             }
-            else
+            finally
             {
-                Left = Math.Round(screen.Left + (screen.Width - ActualWidth) / 2);
+                _placing = wasPlacing;
             }
-
-            // While hiding, slide the panel past the screen edge.
-            double travel = (margin + ActualHeight) * _hideAmount;
-            Top = _edge == AppBarEdge.Bottom
-                ? screen.Bottom - margin - ActualHeight + travel
-                : screen.Top + margin - travel;
         }
 
         #endregion

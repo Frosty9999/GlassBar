@@ -13,6 +13,37 @@ namespace GlassBar
     /// <summary>Win32 calls GlassBar makes directly (glass effect, window shape, system stats).</summary>
     internal static class Native
     {
+        #region Processes
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ProcessBasicInformation
+        {
+            public IntPtr ExitStatus, PebBaseAddress, AffinityMask, BasePriority, UniqueProcessId, InheritedFromUniqueProcessId;
+        }
+
+        [DllImport("ntdll.dll")]
+        private static extern int NtQueryInformationProcess(IntPtr process, int infoClass, ref ProcessBasicInformation info, int size, out int returned);
+
+        /// <summary>The id of the process that started <paramref name="pid"/>, or 0.</summary>
+        public static int ParentProcessId(int pid)
+        {
+            try
+            {
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(pid))
+                {
+                    ProcessBasicInformation info = new ProcessBasicInformation();
+                    int status = NtQueryInformationProcess(p.Handle, 0, ref info, Marshal.SizeOf(info), out _);
+                    return status == 0 ? info.InheritedFromUniqueProcessId.ToInt32() : 0;
+                }
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        #endregion
+
         #region Glass (accent policy)
 
         [StructLayout(LayoutKind.Sequential)]

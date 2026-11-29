@@ -20,6 +20,11 @@ namespace GlassBar
                 return App.SignalRunningCopyToQuit() ? 0 : 1;
             }
 
+            if (args.Length == 0 && StartupHandover.HandOverIfNeeded())
+            {
+                return 0;
+            }
+
             App app = new App();
             app.InitializeComponent();
             return app.Run();
