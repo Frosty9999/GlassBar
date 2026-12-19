@@ -17,6 +17,9 @@ if exist out-installer rmdir /s /q out-installer
 dotnet publish GlassBar.csproj -c Release -r win-x64 --self-contained true -o out-installer
 if errorlevel 1 goto failed
 
+rem Files copied from a NuGet cache marked hidden stay hidden, and Inno Setup leaves hidden files out of the installer.
+attrib -h -s "out-installer\*" /s /d >nul
+
 for /f "tokens=3 delims=<>" %%V in ('findstr /c:"<Version>" GlassBar.csproj') do set VERSION=%%V
 %ISCC% /Qp /DAppVersion=%VERSION% /DSourceDir=..\out-installer installer\GlassBar.iss
 if errorlevel 1 goto failed
