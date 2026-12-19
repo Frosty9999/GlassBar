@@ -288,6 +288,10 @@ namespace GlassBar
         /// <summary>Show the small status icon apps put on their taskbar button (unread counts and the like).</summary>
         public bool DockShowBadges { get => _dockShowBadges; set => Set(ref _dockShowBadges, value); }
 
+        private bool _dockBounceOnAttention = true;
+        /// <summary>Bounce an app's icon when it asks for attention (a flashing taskbar button in Windows).</summary>
+        public bool DockBounceOnAttention { get => _dockBounceOnAttention; set => Set(ref _dockBounceOnAttention, value); }
+
         private bool _dockShowProgress = true;
         /// <summary>Show download/copy progress under the icon.</summary>
         public bool DockShowProgress { get => _dockShowProgress; set => Set(ref _dockShowProgress, value); }
@@ -426,6 +430,33 @@ namespace GlassBar
         private bool _clockOpensCalendar = true;
         /// <summary>Clicking the clock opens GlassBar's own calendar; off: Windows' notification center.</summary>
         public bool ClockOpensCalendar { get => _clockOpensCalendar; set => Set(ref _clockOpensCalendar, value); }
+
+        private bool _showMic = true;
+        /// <summary>A microphone button in the top bar while an app uses the mic (or it is muted); click to mute all mics.</summary>
+        public bool ShowMic { get => _showMic; set => Set(ref _showMic, value); }
+
+        private bool _micAlwaysVisible;
+        /// <summary>Show the microphone button all the time, not only while the mic is in use or muted.</summary>
+        public bool MicAlwaysVisible { get => _micAlwaysVisible; set => Set(ref _micAlwaysVisible, value); }
+
+        private bool _showSearchButton = true;
+        /// <summary>A search button in the top bar that opens the quick-search launcher.</summary>
+        public bool ShowSearchButton { get => _showSearchButton; set => Set(ref _showSearchButton, value); }
+
+        #endregion
+
+        #region Quick search
+
+        private LauncherHotkey _launcherHotkey = LauncherHotkey.AltSpace;
+        public LauncherHotkey LauncherHotkey { get => _launcherHotkey; set => Set(ref _launcherHotkey, value); }
+
+        private bool _launcherSearchFiles = true;
+        /// <summary>Quick search also finds files (through the Windows search index).</summary>
+        public bool LauncherSearchFiles { get => _launcherSearchFiles; set => Set(ref _launcherSearchFiles, value); }
+
+        private Dictionary<string, int> _launcherUsage = new Dictionary<string, int>();
+        /// <summary>How often each search result was opened, so favourites rank first.</summary>
+        public Dictionary<string, int> LauncherUsage { get => _launcherUsage; set => _launcherUsage = value ?? new Dictionary<string, int>(); }
 
         #endregion
 

@@ -53,6 +53,16 @@ namespace GlassBar
             manager.Stacks.CollectionChanged += (s, e) => UpdateDivider();
             UpdateDivider();
 
+            // Bounce icons of apps that ask for attention.
+            manager.Items.CollectionChanged += Items_CollectionChanged;
+            foreach (DockItem item in manager.Items)
+            {
+                item.AttentionRequested += Item_AttentionRequested;
+            }
+
+            _attentionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(AttentionRepeatSeconds) };
+            _attentionTimer.Tick += AttentionTimer_Tick;
+
             // One keyboard hook for all docks: the main screen's dock owns it.
             _hotkeys = IsOnPrimaryScreen ? new DockHotkeys(ActivateByNumber) : null;
 
@@ -79,8 +89,149 @@ namespace GlassBar
 
 
 
+        #region Bouncing for attention
+
+        // While an app keeps asking, bounce it again every few seconds, a few times, then just keep its dot orange.
+        private const int AttentionRepeatSeconds = 10;
+        private const int AttentionMaxRounds = 4;
+
+        private readonly DispatcherTimer _attentionTimer;
+        private readonly Dictionary<DockItem, int> _attentionRounds = new Dictionary<DockItem, int>();
+        private readonly HashSet<DockItem> _bouncing = new HashSet<DockItem>();
+
+        private void Items_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems != null)
+            {
+                foreach (DockItem item in e.OldItems)
+                {
+                    item.AttentionRequested -= Item_AttentionRequested;
+                    _attentionRounds.Remove(item);
+                }
+            }
+
+            if (e.NewItems != null)
+            {
+                foreach (DockItem item in e.NewItems)
+                {
+                    item.AttentionRequested -= Item_AttentionRequested;
+                    item.AttentionRequested += Item_AttentionRequested;
+                }
+            }
+
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+            {
+                foreach (DockItem item in _manager.Items)
+                {
+                    item.AttentionRequested -= Item_AttentionRequested;
+                    item.AttentionRequested += Item_AttentionRequested;
+                }
+            }
+        }
+
+        private void Item_AttentionRequested(object sender, EventArgs e)
+        {
+            if (sender is DockItem item)
+            {
+                _attentionRounds[item] = 1;
+                _attentionTimer.Start();
+
+                // After layout, so a just-opened app's icon has its place in the dock.
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Bounce(item)));
+            }
+        }
+
+        private void AttentionTimer_Tick(object sender, EventArgs e)
+        {
+            foreach (DockItem item in _attentionRounds.Keys.ToList())
+            {
+                if (!item.NeedsAttention || _attentionRounds[item] >= AttentionMaxRounds)
+                {
+                    _attentionRounds.Remove(item);
+                    continue;
+                }
+
+                _attentionRounds[item]++;
+                Bounce(item);
+            }
+
+            if (_attentionRounds.Count == 0)
+            {
+                _attentionTimer.Stop();
+            }
+        }
+
+        private void Bounce(DockItem item)
+        {
+            if (!S.DockBounceOnAttention || !item.NeedsAttention || !IsFullyShown || _bouncing.Contains(item))
+            {
+                return;
+            }
+
+            if (!(ItemsHost.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement container) ||
+                VisualTreeHelper.GetChildrenCount(container) == 0 ||
+                !(VisualTreeHelper.GetChild(container, 0) is Panel panel) ||
+                panel.Children.Count == 0 ||
+                !(panel.Children[0] is Image image) ||
+                image.Source == null || !image.IsVisible)
+            {
+                return;
+            }
+
+            // The icon's place on screen, including any hover zoom.
+            Point topLeft = image.PointToScreen(new Point(0, 0));
+            Point bottomRight = image.PointToScreen(new Point(image.ActualWidth, image.ActualHeight));
+            Rect iconRect = new Rect(topLeft, bottomRight);
+            if (iconRect.Width < 2 || iconRect.Height < 2)
+            {
+                return;
+            }
+
+            // The real icon (and its badge layer) hides while its copy hops above the dock.
+            UIElement overlayLayer = panel.Children.Count > 1 ? panel.Children[1] : null;
+            image.Opacity = 0;
+            if (overlayLayer != null)
+            {
+                overlayLayer.Opacity = 0;
+            }
+
+            _bouncing.Add(item);
+            try
+            {
+                new BounceOverlay(image.Source, iconRect, BarScale).Run(() =>
+                {
+                    image.Opacity = 1;
+                    if (overlayLayer != null)
+                    {
+                        overlayLayer.Opacity = 1;
+                    }
+
+                    _bouncing.Remove(item);
+                });
+            }
+            catch (Exception)
+            {
+                image.Opacity = 1;
+                if (overlayLayer != null)
+                {
+                    overlayLayer.Opacity = 1;
+                }
+
+                _bouncing.Remove(item);
+            }
+        }
+
+        #endregion
+
         protected override void OnBarClosing()
         {
+            _attentionTimer.Stop();
+            _manager.Items.CollectionChanged -= Items_CollectionChanged;
+            foreach (DockItem item in _manager.Items)
+            {
+                item.AttentionRequested -= Item_AttentionRequested;
+            }
+
             _hotkeys?.Dispose();
             _previewShowTimer.Stop();
             _previewHideTimer.Stop();

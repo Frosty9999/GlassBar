@@ -104,6 +104,12 @@
                                 <DataTrigger Binding="{Binding IsActive}" Value="True">
                                     <Setter Property="Background" Value="{Binding TextBrush, Source={x:Static local:Settings.Instance}}" />
                                 </DataTrigger>
+                                <!-- Asking for attention: a wider orange dot, like a flashing taskbar button -->
+                                <DataTrigger Binding="{Binding NeedsAttention}" Value="True">
+                                    <Setter Property="Background" Value="#FFFF9F0A" />
+                                    <Setter Property="Width" Value="10" />
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>

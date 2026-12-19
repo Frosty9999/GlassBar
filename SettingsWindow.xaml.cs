@@ -70,6 +70,7 @@ namespace GlassBar
             AddCheck(p, "Show window previews when the mouse rests on a running app", nameof(Settings.DockShowPreviews));
             AddCheck(p, "Show app badges (unread counts and other status icons apps set)", nameof(Settings.DockShowBadges));
             AddCheck(p, "Show download and copy progress under app icons", nameof(Settings.DockShowProgress));
+            AddCheck(p, "Bounce an app's icon when it needs your attention (a new message, an invite...); its dot turns orange until you look", nameof(Settings.DockBounceOnAttention));
             AddCheck(p, "Show the Recycle Bin at the end of the dock (drop files on it to delete them)", nameof(Settings.DockShowRecycleBin));
             AddCheck(p, "List an app's recently opened files when you right-click it", nameof(Settings.DockShowRecentFiles));
             AddCheck(p, "Win+1 to Win+9 open or switch to the dock's apps (Shift adds a new window)", nameof(Settings.DockWinNumberKeys));
@@ -119,6 +120,9 @@ namespace GlassBar
             AddCheck(p, "Network speed (download and upload)", nameof(Settings.ShowNetSpeed));
             AddCheck(p, "Wi-Fi (signal and network name; click for network settings)", nameof(Settings.ShowWifi));
             AddCheck(p, "Volume (scroll over it to change, click for app volumes and output device, middle-click to mute)", nameof(Settings.ShowVolume));
+            AddCheck(p, "Microphone: appears while an app is listening (orange) or the mics are muted (red); click to mute every mic", nameof(Settings.ShowMic));
+            AddCheck(p, "Always show the microphone button, even when no app is using the mic", nameof(Settings.MicAlwaysVisible));
+            AddCheck(p, "Search button (opens quick search)", nameof(Settings.ShowSearchButton));
             AddCheck(p, "Clock", nameof(Settings.ShowClock));
             AddCheck(p, "Clicking the clock opens a calendar (off: Windows' notification center)", nameof(Settings.ClockOpensCalendar));
             AddText(p, "Clock format", nameof(Settings.ClockFormat));
@@ -134,6 +138,15 @@ namespace GlassBar
             AddHeader(p, "Performance");
             AddCheck(p, "Draw with the graphics card (slightly smoother animations, but uses a lot more memory)", nameof(Settings.UseGpuRendering));
             AddNote(p, "Takes effect the next time GlassBar starts. The glass blur itself is drawn by Windows either way.");
+
+            AddHeader(p, "Quick search");
+            AddNote(p, "A search box for apps, settings pages and files. It also does sums (12*34, 15% of 80 as 15%*80) and conversions (5 km to mi, 72 f to c, 2 gb to mb). Enter opens, Ctrl+Enter shows a file in its folder.", false);
+            AddChoice(p, "Shortcut", nameof(Settings.LauncherHotkey), Enum.GetValues(typeof(LauncherHotkey)));
+            AddCheck(p, "Include files (from the Windows search index)", nameof(Settings.LauncherSearchFiles));
+            if (LauncherHotkeyListener.Conflict)
+            {
+                AddNote(p, "That shortcut is already used by another program (PowerToys Run uses Alt+Space). Pick another one above.");
+            }
 
             AddHeader(p, "Hot corners");
             AddNote(p, "Rest the mouse in a corner of any screen for a moment to run its action. Ignored while a mouse button is held and during full-screen games and videos.", false);

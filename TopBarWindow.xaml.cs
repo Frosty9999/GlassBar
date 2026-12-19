@@ -503,6 +503,17 @@ namespace GlassBar
         private VolumePopup _volume;
         private DateTime _volumeClosedAt;
 
+        private void Search_Click(object sender, RoutedEventArgs e)
+        {
+            (Application.Current as App)?.ShowLauncher();
+        }
+
+        /// <summary>Click: mute every microphone, or unmute them all.</summary>
+        private void Mic_Click(object sender, RoutedEventArgs e)
+        {
+            SystemStats.Instance.ToggleMicMute();
+        }
+
         /// <summary>Click: the sound popup (volume, per-app volume, output device).</summary>
         private void Volume_Click(object sender, RoutedEventArgs e)
         {

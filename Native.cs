@@ -13,6 +13,35 @@ namespace GlassBar
     /// <summary>Win32 calls GlassBar makes directly (glass effect, window shape, system stats).</summary>
     internal static class Native
     {
+        #region Foreground
+
+        /// <summary>
+        /// Brings our window to the front with keyboard focus. Windows only lets the app that got the last input do
+        /// this; a hotkey press usually counts, and the brief Alt tap covers the cases where it doesn't.
+        /// </summary>
+        public static void ForceForeground(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || GetForegroundWindow() == hwnd)
+            {
+                return;
+            }
+
+            if (!SetForegroundWindow(hwnd))
+            {
+                keybd_event(0x12, 0, 0, UIntPtr.Zero); // Alt down
+                keybd_event(0x12, 0, 2, UIntPtr.Zero); // Alt up
+                SetForegroundWindow(hwnd);
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern void keybd_event(byte vk, byte scan, int flags, UIntPtr extraInfo);
+
+        #endregion
+
         #region Processes
 
         [StructLayout(LayoutKind.Sequential)]

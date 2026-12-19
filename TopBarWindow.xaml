@@ -128,6 +128,27 @@
                                 FontSize="14"
                                 Content="{Binding NetworkGlyph}"
                                 Visibility="{Binding ShowWifi, Source={x:Static local:Settings.Instance}, Converter={StaticResource BoolVis}}" />
+                        <!-- Quick search -->
+                        <Button Style="{StaticResource BarButton}"
+                                Click="Search_Click"
+                                ToolTip="Quick search: apps, settings, files and sums"
+                                Padding="7,0"
+                                FontFamily="{StaticResource IconFont}"
+                                FontSize="13"
+                                Content="&#xE721;"
+                                Visibility="{Binding ShowSearchButton, Source={x:Static local:Settings.Instance}, Converter={StaticResource BoolVis}}" />
+                        <!-- Microphone: shows while an app is recording (orange) or the mics are muted (red). Click mutes all. -->
+                        <Grid Visibility="{Binding ShowMic, Source={x:Static local:Settings.Instance}, Converter={StaticResource BoolVis}}">
+                            <Button Style="{StaticResource BarButton}"
+                                    Click="Mic_Click"
+                                    ToolTip="{Binding MicTooltip}"
+                                    Padding="7,0"
+                                    FontFamily="{StaticResource IconFont}"
+                                    FontSize="14"
+                                    Foreground="{Binding MicBrush}"
+                                    Content="{Binding MicGlyph}"
+                                    Visibility="{Binding MicVisible, Converter={StaticResource BoolVis}}" />
+                        </Grid>
                         <Button x:Name="VolumeButton"
                                 Style="{StaticResource BarButton}"
                                 Click="Volume_Click"

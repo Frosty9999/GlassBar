@@ -34,6 +34,8 @@ namespace GlassBar
         private DispatcherTimer _displayChangeTimer;
         private WindowGuard _windowGuard;
         private HotCorners _hotCorners;
+        private LauncherHotkeyListener _launcherHotkey;
+        private LauncherWindow _launcher;
         private SettingsWindow _settingsWindow;
         private bool _cleanedUp;
         private int _errorCount;
@@ -92,6 +94,8 @@ namespace GlassBar
                 // Nudges windows out from under the top bar and the dock after they are moved or resized.
                 _windowGuard = new WindowGuard();
                 _hotCorners = new HotCorners(_shell);
+                _launcherHotkey = new LauncherHotkeyListener(ShowLauncher);
+                QuickSearch.RefreshApps();
             }
             catch (Exception ex)
             {
@@ -257,6 +261,13 @@ namespace GlassBar
 
         #region Settings window, startup entry, exit
 
+        /// <summary>Opens quick search on the monitor with the mouse, or closes it if it is already open.</summary>
+        public void ShowLauncher()
+        {
+            _launcher ??= new LauncherWindow();
+            _launcher.Toggle();
+        }
+
         public void ShowSettings()
         {
             if (_settingsWindow == null)
@@ -417,6 +428,10 @@ namespace GlassBar
                     _windowGuard = null;
                     _hotCorners?.Dispose();
                     _hotCorners = null;
+                    _launcherHotkey?.Dispose();
+                    _launcherHotkey = null;
+                    _launcher?.Close();
+                    _launcher = null;
                     _shell.AppBarManager.SignalGracefulShutdown();
                     CloseAll(_topBars);
                     CloseAll(_docks);
@@ -489,12 +504,15 @@ namespace GlassBar
         public static string ErrorLogPath =>
             Path.Combine(Path.GetDirectoryName(Settings.FilePath) ?? "", "error.log");
 
-        private static void LogError(Exception ex)
+        private static void LogError(Exception ex) => LogError(null, ex);
+
+        /// <summary>Writes a problem to error.log without stopping anything.</summary>
+        public static void LogError(string what, Exception ex)
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(ErrorLogPath) ?? "");
-                File.AppendAllText(ErrorLogPath, DateTime.Now.ToString("s") + "  " + ex + Environment.NewLine + Environment.NewLine);
+                File.AppendAllText(ErrorLogPath, DateTime.Now.ToString("s") + "  " + (what != null ? what + ": " : "") + ex + Environment.NewLine + Environment.NewLine);
             }
             catch (Exception)
             {

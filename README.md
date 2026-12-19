@@ -59,6 +59,14 @@ To build the installer, also install Inno Setup 6 (`winget install JRSoftware.In
   volume (scroll over it to change, click to mute) and the clock (opens a calendar; its Notifications button,
   or turning the calendar off, opens Windows' notification center). The volume popup also lists the battery
   levels of Bluetooth devices (headphones, controllers, mice).
+- **Quick search:** press Alt+Space (or click the magnifier in the top bar) and type to find apps, settings
+  pages and files. It also does sums (`12*34`, `(2+3)^2`, `sqrt(16)`) and conversions (`5 km to mi`,
+  `72 f to c`, `2 gb to mb`); Enter copies the answer. Ctrl+Enter shows a file in its folder. Apps you open
+  often rank first. The shortcut can be changed on the General tab (PowerToys Run also uses Alt+Space).
+- **Microphone:** a mic icon appears in the top bar while an app is listening (orange) or the mics are muted
+  (red); its tooltip says which apps. Click it to mute or unmute every microphone at once.
+- **Attention:** when an app asks for attention (a Discord message, a Steam invite: what makes a Windows
+  taskbar button flash orange), its dock icon bounces and its dot turns orange until you switch to it.
 - **App menu:** the top bar shows the app in front in bold; click it for New window, Hide, Hide others,
   Close window, Quit, and Show program in File Explorer.
 - **Hot corners:** rest the mouse in a screen corner to show the desktop, open Task View, Start, notifications
@@ -97,7 +105,10 @@ Settings > Personalization > Taskbar > Taskbar behaviors > untick "Automatically
 | `TopBarWindow.xaml(.cs)` | The top bar, including system tray click forwarding |
 | `SystemStats.cs` | Clock, CPU, memory, battery, network, volume readouts |
 | `NetworkStatus.cs` | Wi-Fi name and signal (Native Wifi API), Ethernet, throughput |
-| `AudioVolume.cs` | Master volume and mute of the default speakers (Core Audio) |
+| `AudioVolume.cs` | Master volume and mute of the default speakers, per-app volume, microphone use and mute (Core Audio) |
+| `QuickSearch.cs`, `LauncherWindow.cs` | Quick search: app, settings and file search, calculator and unit conversion, and its window |
+| `LauncherHotkeyListener.cs` | The quick-search shortcut (RegisterHotKey) |
+| `BounceOverlay.cs` | The hopping copy of a dock icon when its app needs attention |
 | `JumpLists.cs` | An app's recent files (Windows jump lists), found by app ID |
 | `HotCorners.cs` | Actions when the mouse rests in a screen corner |
 | `BluetoothBattery.cs` | Battery levels of Bluetooth devices, read from Windows' device properties |

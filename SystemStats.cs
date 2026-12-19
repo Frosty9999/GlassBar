@@ -52,6 +52,67 @@ namespace GlassBar
         private string _volumeTooltip = "";
         public string VolumeTooltip { get => _volumeTooltip; private set => Set(ref _volumeTooltip, value, nameof(VolumeTooltip)); }
 
+        #region Microphone
+
+        private const string GlyphMic = "", GlyphMicOff = "";
+        private static readonly System.Windows.Media.Brush MicLiveBrush = FrozenBrush(0xFF, 0x9F, 0x0A);  // orange: an app is listening
+        private static readonly System.Windows.Media.Brush MicMutedBrush = FrozenBrush(0xFF, 0x45, 0x3A); // red: muted
+
+        private bool _micVisible;
+        public bool MicVisible { get => _micVisible; private set => Set(ref _micVisible, value, nameof(MicVisible)); }
+
+        private string _micGlyph = GlyphMic;
+        public string MicGlyph { get => _micGlyph; private set => Set(ref _micGlyph, value, nameof(MicGlyph)); }
+
+        private string _micTooltip = "";
+        public string MicTooltip { get => _micTooltip; private set => Set(ref _micTooltip, value, nameof(MicTooltip)); }
+
+        private System.Windows.Media.Brush _micBrush;
+        /// <summary>The icon's colour: orange while recording, red when muted, else the bar's text colour.</summary>
+        public System.Windows.Media.Brush MicBrush { get => _micBrush ?? Settings.Instance.TextBrush; private set => Set(ref _micBrush, value, nameof(MicBrush)); }
+
+        private bool _micMuted;
+
+        /// <summary>Reads the microphones now (after a click) instead of on the next tick.</summary>
+        public void UpdateMic()
+        {
+            Settings settings = Settings.Instance;
+            if (!settings.ShowMic)
+            {
+                MicVisible = false;
+                return;
+            }
+
+            AudioVolume.MicStatus mic = AudioVolume.GetMicStatus();
+            _micMuted = mic.Muted;
+
+            MicVisible = mic.HasMic && (settings.MicAlwaysVisible || mic.InUse || mic.Muted);
+            MicGlyph = mic.Muted ? GlyphMicOff : GlyphMic;
+            MicBrush = mic.Muted ? MicMutedBrush : mic.InUse ? MicLiveBrush : null;
+
+            string who = mic.InUse ? "\nIn use by " + string.Join(", ", mic.Users) : "";
+            MicTooltip = !mic.HasMic ? "No microphone"
+                : mic.Muted ? "Microphone muted" + who + "\nClick to unmute"
+                : mic.InUse ? "Microphone on" + who + "\nClick to mute all microphones"
+                : "Microphone not in use\nClick to mute all microphones";
+        }
+
+        /// <summary>Mutes every microphone, or unmutes them all if they are muted.</summary>
+        public void ToggleMicMute()
+        {
+            AudioVolume.SetMicMute(!_micMuted);
+            UpdateMic();
+        }
+
+        private static System.Windows.Media.Brush FrozenBrush(byte r, byte g, byte b)
+        {
+            System.Windows.Media.SolidColorBrush brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        #endregion
+
         private bool _hasBattery;
         public bool HasBattery
         {
@@ -85,6 +146,10 @@ namespace GlassBar
                 {
                     UpdateNetwork();
                 }
+                else if (e.PropertyName == nameof(Settings.ShowMic) || e.PropertyName == nameof(Settings.MicAlwaysVisible))
+                {
+                    UpdateMic();
+                }
             };
         }
 
@@ -107,6 +172,11 @@ namespace GlassBar
             if (settings.ShowVolume)
             {
                 UpdateVolume();
+            }
+
+            if (_tick % 2 == 1)
+            {
+                UpdateMic(); // every 2 seconds
             }
 
             if (settings.ShowNetSpeed)
@@ -220,9 +290,9 @@ namespace GlassBar
 
         public event PropertyChangedEventHandler PropertyChanged;
 
-        private void Set(ref string field, string value, string name)
+        private void Set<T>(ref T field, T value, string name)
         {
-            if (field != value)
+            if (!System.Collections.Generic.EqualityComparer<T>.Default.Equals(field, value))
             {
                 field = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

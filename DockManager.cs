@@ -69,6 +69,31 @@ namespace GlassBar
         /// <summary>Raised when the app's set of open windows changes (window previews rebuild on it).</summary>
         public event EventHandler WindowsChanged;
 
+        private bool _needsAttention;
+        /// <summary>
+        /// One of the app's windows is flashing for attention (a new message, an invite, a finished download):
+        /// what makes a Windows taskbar button flash orange. Clears when the window is brought forward.
+        /// </summary>
+        public bool NeedsAttention { get => _needsAttention; private set => Set(ref _needsAttention, value); }
+
+        /// <summary>Raised when the app starts asking for attention (NeedsAttention turns on).</summary>
+        public event EventHandler AttentionRequested;
+
+        private void UpdateAttention()
+        {
+            bool flashing = Windows.Any(w => w.State == ApplicationWindow.WindowState.Flashing);
+            if (flashing == _needsAttention)
+            {
+                return;
+            }
+
+            NeedsAttention = flashing;
+            if (flashing)
+            {
+                AttentionRequested?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
         #region Badge and progress (sent by apps through the taskbar's ITaskbarList3 interface)
 
         /// <summary>The small status icon an app put on its taskbar button, e.g. an unread count.</summary>
@@ -153,6 +178,9 @@ namespace GlassBar
                 case "ProgressState":
                 case "ProgressValue":
                     RaiseProgress();
+                    break;
+                case "State":
+                    UpdateAttention();
                     break;
             }
         }
@@ -250,6 +278,7 @@ namespace GlassBar
             }
 
             IsActive = active != null;
+            UpdateAttention();
 
             if (_icon == null)
             {

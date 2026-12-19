@@ -481,6 +481,192 @@ namespace GlassBar
 
         #endregion
 
+        #region Microphones
+
+        public sealed class MicStatus
+        {
+            /// <summary>At least one recording device is plugged in and enabled.</summary>
+            public bool HasMic;
+
+            /// <summary>Every recording device is muted.</summary>
+            public bool Muted;
+
+            /// <summary>Apps recording right now (from any microphone), by name.</summary>
+            public List<string> Users = new List<string>();
+
+            public bool InUse => Users.Count > 0;
+        }
+
+        private const int AudioSessionStateActive = 1;
+
+        /// <summary>Which apps are recording, and whether the microphones are muted. Covers every recording device.</summary>
+        public static MicStatus GetMicStatus()
+        {
+            MicStatus status = new MicStatus();
+            bool allMuted = true;
+            HashSet<string> users = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+
+            ForEachMic(device =>
+            {
+                status.HasMic = true;
+
+                IAudioEndpointVolume volume = Activate<IAudioEndpointVolume>(device);
+                if (volume != null)
+                {
+                    try
+                    {
+                        if (volume.GetMute(out bool muted) != 0 || !muted)
+                        {
+                            allMuted = false;
+                        }
+                    }
+                    finally
+                    {
+                        Release(volume);
+                    }
+                }
+
+                foreach (string name in RecordingApps(device))
+                {
+                    users.Add(name);
+                }
+            });
+
+            status.Muted = status.HasMic && allMuted;
+            status.Users.AddRange(users);
+            status.Users.Sort(StringComparer.CurrentCultureIgnoreCase);
+            return status;
+        }
+
+        /// <summary>Mutes or unmutes every recording device, so no app can hear you whichever mic it uses.</summary>
+        public static void SetMicMute(bool mute)
+        {
+            ForEachMic(device =>
+            {
+                IAudioEndpointVolume volume = Activate<IAudioEndpointVolume>(device);
+                if (volume == null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    Guid context = Guid.Empty;
+                    volume.SetMute(mute, ref context);
+                }
+                finally
+                {
+                    Release(volume);
+                }
+            });
+        }
+
+        private static void ForEachMic(Action<IMMDevice> action)
+        {
+            try
+            {
+                _enumerator ??= (IMMDeviceEnumerator)new MMDeviceEnumerator();
+                if (_enumerator.EnumAudioEndpoints(EDataFlow.eCapture, DEVICE_STATE_ACTIVE, out IMMDeviceCollection collection) != 0 || collection == null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    collection.GetCount(out int count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (collection.Item(i, out IMMDevice device) != 0 || device == null)
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            action(device);
+                        }
+                        catch (Exception)
+                        {
+                            // A device went away mid-call; carry on with the others.
+                        }
+                        finally
+                        {
+                            Release(device);
+                        }
+                    }
+                }
+                finally
+                {
+                    Release(collection);
+                }
+            }
+            catch (Exception)
+            {
+                // No audio service.
+            }
+        }
+
+        /// <summary>Names of the apps with an active recording session on a device.</summary>
+        private static List<string> RecordingApps(IMMDevice device)
+        {
+            List<string> names = new List<string>();
+            IAudioSessionManager2 manager = Activate<IAudioSessionManager2>(device);
+            if (manager == null)
+            {
+                return names;
+            }
+
+            IAudioSessionEnumerator sessions = null;
+            try
+            {
+                if (manager.GetSessionEnumerator(out sessions) != 0 || sessions == null)
+                {
+                    return names;
+                }
+
+                sessions.GetCount(out int count);
+                for (int i = 0; i < count; i++)
+                {
+                    if (sessions.GetSession(i, out IAudioSessionControl control) != 0 || control == null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (control is IAudioSessionControl2 control2 &&
+                            control2.GetState(out int state) == 0 && state == AudioSessionStateActive &&
+                            control2.IsSystemSoundsSession() != 0 &&
+                            control2.GetProcessId(out int pid) == 0 && pid != 0)
+                        {
+                            string exe = ProcessPath(pid);
+                            if (exe != null)
+                            {
+                                names.Add(AppName(exe));
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        Release(control);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Return what we have.
+            }
+            finally
+            {
+                Release(sessions);
+                Release(manager);
+            }
+
+            return names;
+        }
+
+        #endregion
+
         #region COM interop
 
         private const int CLSCTX_ALL = 0x17;
