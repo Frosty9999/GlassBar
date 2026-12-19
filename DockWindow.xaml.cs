@@ -793,9 +793,18 @@ namespace GlassBar
 
         private void Pill_DragOver(object sender, DragEventArgs e)
         {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
+            // Only programs, shortcuts and folders can be pinned; show "no" for anything else, so a file held over
+            // the dock (and not over an app that opens it) doesn't look like it will do something.
+            bool pinnable = e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Any(IsPinnable);
+            e.Effects = pinnable ? DragDropEffects.Link : DragDropEffects.None;
             e.Handled = true;
         }
+
+        private static bool IsPinnable(string path) =>
+            !string.IsNullOrEmpty(path) &&
+            (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+             path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ||
+             System.IO.Directory.Exists(path));
 
         private void Pill_Drop(object sender, DragEventArgs e)
         {

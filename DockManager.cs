@@ -318,18 +318,52 @@ namespace GlassBar
         public ApplicationWindow PrimaryWindow =>
             _lastActive != null && Windows.Contains(_lastActive) ? _lastActive : Windows.FirstOrDefault();
 
-        /// <summary>Desktop programs can be handed files to open (Store apps can't be started with file arguments).</summary>
-        public bool CanOpenFiles => !IsUwp && !IsFolder && !IsRecycleBin &&
-                                    Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(Path);
+        /// <summary>
+        /// Apps that can be handed files to open: desktop programs, and Store apps (Notepad, Photos, Media Player
+        /// and the like), which are opened through their app ID.
+        /// </summary>
+        public bool CanOpenFiles => !IsFolder && !IsRecycleBin &&
+                                    (IsUwp || (Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(Path)));
 
-        /// <summary>Starts the program with the files as arguments, the way "Open with" does.</summary>
+        /// <summary>Opens the files in this app, the way "Open with" does.</summary>
         public void OpenFiles(IEnumerable<string> files)
         {
-            if (!CanOpenFiles)
+            List<string> list = files?.Where(f => !string.IsNullOrEmpty(f)).ToList() ?? new List<string>();
+            if (!CanOpenFiles || list.Count == 0)
             {
                 return;
             }
 
+            // Read on the UI thread; the opening itself runs in the background (an app can take seconds to start).
+            string path = Path;
+            string name = Name;
+            bool storeApp = IsUwp || AppActivation.IsPackagedPath(path);
+            string appId = IsUwp ? AppUserModelId : JumpLists.AppIdFor(this);
+
+            AppActivation.RunInBackground(() =>
+            {
+                // 1. The app's own "Open with" entry for this file type: the only way into Store-packaged apps
+                //    (Notepad, Paint, Photos...), and the app's registered command for everything else.
+                if (AppActivation.OpenWithHandler(path, name, list))
+                {
+                    return;
+                }
+
+                // 2. A normal desktop program not registered for the type: start it with the files as arguments
+                //    (most editors and players open whatever they're given).
+                if (!storeApp && StartWithFiles(list))
+                {
+                    return;
+                }
+
+                // 3. Last resort for Store apps.
+                AppActivation.ActivateForFiles(appId, list);
+            });
+        }
+
+        /// <summary>Starts the program with the files as arguments. False if it would not start.</summary>
+        private bool StartWithFiles(IReadOnlyList<string> files)
+        {
             try
             {
                 ProcessStartInfo start = new ProcessStartInfo(Path)
@@ -343,10 +377,11 @@ namespace GlassBar
                 }
 
                 Process.Start(start)?.Dispose();
+                return true;
             }
             catch (Exception)
             {
-                // The program refused to start; nothing more to do.
+                return false;
             }
         }
 

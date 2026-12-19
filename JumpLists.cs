@@ -39,7 +39,8 @@ namespace GlassBar
             return Query(appId, max);
         }
 
-        private static string AppIdFor(DockItem item)
+        /// <summary>The app's AppUserModelID, or null if it has none that GlassBar knows of.</summary>
+        internal static string AppIdFor(DockItem item)
         {
             if (item.IsUwp)
             {
